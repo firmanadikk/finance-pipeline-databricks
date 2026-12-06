@@ -1,0 +1,9 @@
+version: 2
+
+sources:
+  - name: bronze
+    database: finance        # di Databricks, "database" = catalog
+    schema: bronze
+    tables:
+      - name: prices_raw
+        description: "Harga pasar harian mentah dari yfinance (hasil ingestion)."

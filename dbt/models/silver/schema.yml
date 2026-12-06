@@ -1,0 +1,23 @@
+version: 2
+
+models:
+  - name: stg_prices
+    description: "Harga harian bersih & dedup (silver layer)."
+    columns:
+      - name: ticker
+        description: "Kode instrumen."
+        tests:
+          - not_null
+      - name: price_date
+        description: "Tanggal perdagangan."
+        tests:
+          - not_null
+      - name: price_key
+        description: "Kunci unik: ticker|date."
+        tests:
+          - not_null
+          - unique
+      - name: close
+        description: "Harga penutupan."
+        tests:
+          - not_null
