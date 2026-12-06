@@ -29,7 +29,7 @@ atas **Databricks Free Edition**. Proyek portofolio Data Engineering.
 ## Status Pembangunan
 - [x] Fase 0 — Setup
 - [x] Fase 1 — Ingestion → Bronze
-- [ ] Fase 2 — dbt → Silver & Gold
+- [x] Fase 2 — dbt → Silver & Gold
 - [ ] Fase 3 — Orchestration (GitHub Actions)
 - [ ] Fase 4 — Dashboard (Power BI)
 - [ ] Fase 5 — Poles portofolio
@@ -53,6 +53,17 @@ Copy-Item .env.example .env
 python ingestion/ingest_prices.py
 ```
 Hasil: tabel `finance.bronze.prices_raw` terisi (idempotent, aman dijalankan ulang).
+
+### Fase 2 — Transformasi dbt (jalan di laptop)
+```powershell
+pip install -r dbt/requirements.txt
+cd dbt
+dotenv -f ../.env run -- dbt debug --profiles-dir .   # tes koneksi
+dotenv -f ../.env run -- dbt run   --profiles-dir .   # bangun silver & gold
+dotenv -f ../.env run -- dbt test  --profiles-dir .   # data quality
+```
+Hasil: `finance.silver.stg_prices`, `finance.gold.dim_ticker`, `finance.gold.fct_daily_prices`
+(dengan moving average & return harian), plus 13 data quality test.
 
 _(Fase berikutnya diisi seiring progres.)_
 
