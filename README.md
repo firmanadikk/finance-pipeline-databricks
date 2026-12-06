@@ -27,15 +27,34 @@ atas **Databricks Free Edition**. Proyek portofolio Data Engineering.
 - **GitHub** — version control
 
 ## Status Pembangunan
-- [ ] Fase 0 — Setup
-- [ ] Fase 1 — Ingestion → Bronze
+- [x] Fase 0 — Setup
+- [x] Fase 1 — Ingestion → Bronze
 - [ ] Fase 2 — dbt → Silver & Gold
-- [ ] Fase 3 — Orchestration (Workflows)
+- [ ] Fase 3 — Orchestration (GitHub Actions)
 - [ ] Fase 4 — Dashboard (Power BI)
 - [ ] Fase 5 — Poles portofolio
 
+> Catatan: ingestion dijalankan **di luar Databricks** (laptop/CI) karena
+> serverless Free Edition tidak punya akses internet bebas; data di-load ke
+> tabel Delta lewat SQL warehouse.
+
 ## Cara Menjalankan
-_(Diisi seiring progres tiap fase.)_
+
+### Fase 1 — Ingestion (jalan di laptop)
+```powershell
+# dari root proyek
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r ingestion/requirements.txt
+
+# salin .env.example -> .env lalu isi host, http path, token Databricks
+Copy-Item .env.example .env
+
+python ingestion/ingest_prices.py
+```
+Hasil: tabel `finance.bronze.prices_raw` terisi (idempotent, aman dijalankan ulang).
+
+_(Fase berikutnya diisi seiring progres.)_
 
 ## Struktur
 ```
