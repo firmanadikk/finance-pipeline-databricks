@@ -1,0 +1,25 @@
+# Kredensial — JANGAN pernah di-commit
+.env
+
+# Data lokal
+data/
+
+# Power BI (bisa besar; aktifkan kalau file >100MB)
+# *.pbix
+
+# dbt
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+.dbt/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS/editor
+.DS_Store
+.idea/
+.vscode/
