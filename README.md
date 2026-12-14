@@ -65,6 +65,13 @@ dotenv -f ../.env run -- dbt test  --profiles-dir .   # data quality
 Hasil: `finance.silver.stg_prices`, `finance.gold.dim_ticker`, `finance.gold.fct_daily_prices`
 (dengan moving average & return harian), plus 13 data quality test.
 
+### Fase 3 — Otomatis harian (GitHub Actions)
+Workflow `.github/workflows/daily_pipeline.yml` menjalankan ingest → `dbt run` → `dbt test`
+tiap hari pukul 06:00 WIB (23:00 UTC), plus bisa dijalankan manual lewat tab **Actions → Run workflow**.
+
+Butuh 3 repository secrets (Settings → Secrets and variables → Actions):
+`DATABRICKS_HOST`, `DATABRICKS_HTTP_PATH`, `DATABRICKS_TOKEN`.
+
 _(Fase berikutnya diisi seiring progres.)_
 
 ## Struktur

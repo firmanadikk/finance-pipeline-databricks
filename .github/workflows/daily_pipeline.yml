@@ -1,0 +1,41 @@
+name: daily-pipeline
+
+on:
+  schedule:
+    # 23:00 UTC = 06:00 WIB (setelah bursa AS & BEI tutup)
+    - cron: "0 23 * * *"
+  workflow_dispatch: {}   # tombol "Run workflow" untuk jalan manual
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_HTTP_PATH: ${{ secrets.DATABRICKS_HTTP_PATH }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+      DATABRICKS_CATALOG: finance
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r ingestion/requirements.txt -r dbt/requirements.txt
+
+      - name: Ingest -> bronze
+        run: python ingestion/ingest_prices.py
+
+      - name: dbt run (silver & gold)
+        working-directory: dbt
+        run: dbt run --profiles-dir .
+
+      - name: dbt test (data quality)
+        working-directory: dbt
+        run: dbt test --profiles-dir .
