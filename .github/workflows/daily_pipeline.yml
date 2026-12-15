@@ -29,6 +29,9 @@ jobs:
       - name: Install dependencies
         run: pip install -r ingestion/requirements.txt -r dbt/requirements.txt
 
+      - name: Start SQL warehouse
+        run: python ingestion/start_warehouse.py
+
       - name: Ingest -> bronze
         run: python ingestion/ingest_prices.py
 
