@@ -72,6 +72,15 @@ tiap hari pukul 06:00 WIB (23:00 UTC), plus bisa dijalankan manual lewat tab **A
 Butuh 3 repository secrets (Settings → Secrets and variables → Actions):
 `DATABRICKS_HOST`, `DATABRICKS_HTTP_PATH`, `DATABRICKS_TOKEN`.
 
+Langkah pertama workflow (`ingestion/start_warehouse.py`) menyalakan SQL warehouse lewat API
+Databricks dan menunggu status RUNNING, karena warehouse serverless otomatis mati saat idle.
+
+> **Known limitation (Free Edition):** workspace ditandai **INACTIVE** kalau tidak ada login
+> manusia ke UI selama beberapa waktu; panggilan API dari CI tidak dihitung sebagai aktivitas.
+> Saat itu Databricks menolak menyalakan warehouse (`denyReason: INACTIVE`) dan workflow gagal
+> dengan pesan yang menjelaskan hal ini. Perbaikan: login ke UI, Start warehouse / jalankan query,
+> lalu jalankan ulang workflow. Di workspace Databricks berbayar batasan ini tidak ada.
+
 _(Fase berikutnya diisi seiring progres.)_
 
 ## Struktur

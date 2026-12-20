@@ -12,6 +12,7 @@ import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.request
 
 from dotenv import load_dotenv
@@ -26,6 +27,14 @@ TIMEOUT_SECONDS = 600
 POLL_SECONDS = 10
 
 
+INACTIVE_HELP = (
+    "Workspace Databricks Free Edition ditandai INACTIVE (tidak ada login manusia "
+    "beberapa waktu), jadi Databricks menolak menyalakan warehouse. Panggilan API "
+    "tidak dihitung sebagai aktivitas. Perbaikan: login ke UI Databricks, Start "
+    "warehouse atau jalankan query apa saja, lalu jalankan ulang pipeline."
+)
+
+
 def call(method: str, path: str) -> dict:
     req = urllib.request.Request(
         f"https://{HOST}{path}",
@@ -33,9 +42,15 @@ def call(method: str, path: str) -> dict:
         headers={"Authorization": f"Bearer {TOKEN}"},
         data=b"{}" if method == "POST" else None,
     )
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        body = resp.read()
-        return json.loads(body) if body else {}
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            body = resp.read()
+            return json.loads(body) if body else {}
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode(errors="replace")
+        if '"denyReason":"INACTIVE"' in detail.replace(" ", ""):
+            sys.exit(f"ERROR: {INACTIVE_HELP}")
+        sys.exit(f"ERROR: Databricks API {method} {path} -> HTTP {e.code}: {detail[:500]}")
 
 
 def state() -> str:
