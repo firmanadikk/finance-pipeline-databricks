@@ -1,95 +1,71 @@
-# Finance Data Pipeline (Databricks)
+# Finance Data Pipeline on Databricks
 
-Pipeline data **end-to-end** untuk harga pasar saham/crypto harian, dibangun di
-atas **Databricks Free Edition**. Proyek portofolio Data Engineering.
+[![daily-pipeline](https://github.com/firmanadikk/finance-pipeline-databricks/actions/workflows/daily_pipeline.yml/badge.svg)](https://github.com/firmanadikk/finance-pipeline-databricks/actions/workflows/daily_pipeline.yml)
 
-## Arsitektur
+Every morning at 06:00 WIB this pipeline pulls daily prices for six instruments (Apple, Microsoft, Alphabet, Bank Central Asia, Bitcoin and Ethereum), loads them into Databricks and rebuilds a small star schema with daily returns and 7- and 30-day moving averages. I built it to learn data engineering end to end on the Databricks Free Edition.
 
-```
- yfinance ──► notebook Python ──► Delta Lake (Unity Catalog)
-                                   ├─ bronze : harga mentah
-                                   ├─ silver : dibersihkan
-                                   └─ gold   : star schema + metrik
-                                        │  (transformasi via dbt)
-                                        ▼
-            Databricks Workflows ── jadwalkan harian
-                                        │
-                                        ▼
-                                   Power BI ── dashboard
+## How it works
+
+```mermaid
+flowchart LR
+    A[yfinance API] --> B[Python ingestion<br/>GitHub Actions runner]
+    B -->|SQL warehouse| C[(bronze<br/>prices_raw)]
+    C -->|dbt| D[(silver<br/>stg_prices)]
+    D -->|dbt| E[(gold<br/>dim_ticker<br/>fct_daily_prices)]
+    E -.-> F[Power BI dashboard<br/>planned]
 ```
 
-## Tech Stack
-- **Databricks Free Edition** — serverless, Unity Catalog, SQL warehouse
-- **PySpark + Delta Lake** — ingestion & storage (arsitektur Medallion)
-- **dbt** (`dbt-databricks`) — transformasi silver → gold + data quality test
-- **Databricks Workflows** — orchestration & scheduling
-- **Power BI Desktop** — dashboard
-- **GitHub** — version control
+1. **Ingestion** (`ingestion/ingest_prices.py`) fetches the last 30 days from yfinance and writes them to `finance.bronze.prices_raw` through the Databricks SQL connector. It deletes and re-inserts each (ticker, date) pair, so running it twice doesn't create duplicates.
+2. **Silver** (`dbt/models/silver/stg_prices.sql`) casts types, drops rows with no closing price and keeps only the latest version of each (ticker, date).
+3. **Gold** (`dbt/models/gold/`) builds `dim_ticker` (name and asset type per instrument) and `fct_daily_prices` (price change, daily return, MA-7 and MA-30).
+4. **Tests:** 13 dbt data quality tests, covering not-null and unique keys, the relationship between fact and dimension, and a custom check that no closing price is negative.
+5. **Orchestration** (`.github/workflows/daily_pipeline.yml`) starts the SQL warehouse, runs ingestion, then `dbt run` and `dbt test`. It also has a manual "Run workflow" button.
 
-## Status Pembangunan
-- [x] Fase 0 — Setup
-- [x] Fase 1 — Ingestion → Bronze
-- [x] Fase 2 — dbt → Silver & Gold
-- [ ] Fase 3 — Orchestration (GitHub Actions)
-- [ ] Fase 4 — Dashboard (Power BI)
-- [ ] Fase 5 — Poles portofolio
+Why does ingestion run outside Databricks? Serverless compute on the Free Edition has no open internet access, so it can't call yfinance. The pattern here is extract outside, load into the lakehouse.
 
-> Catatan: ingestion dijalankan **di luar Databricks** (laptop/CI) karena
-> serverless Free Edition tidak punya akses internet bebas; data di-load ke
-> tabel Delta lewat SQL warehouse.
+## Tech stack
 
-## Cara Menjalankan
+Python · Databricks (Unity Catalog, Delta Lake, serverless SQL warehouse) · dbt (`dbt-databricks`) · GitHub Actions · Power BI (planned)
 
-### Fase 1 — Ingestion (jalan di laptop)
+## Progress
+
+- [x] Setup
+- [x] Ingestion to bronze
+- [x] dbt silver and gold models with tests
+- [x] Daily orchestration on GitHub Actions
+- [ ] Power BI dashboard
+- [ ] Portfolio polish
+
+## Run it yourself
+
+You need a Databricks workspace (the Free Edition works) and a SQL warehouse.
+
 ```powershell
-# dari root proyek
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r ingestion/requirements.txt
+pip install -r ingestion/requirements.txt -r dbt/requirements.txt
 
-# salin .env.example -> .env lalu isi host, http path, token Databricks
-Copy-Item .env.example .env
+Copy-Item .env.example .env   # then fill in host, HTTP path and token
 
+python ingestion/start_warehouse.py
 python ingestion/ingest_prices.py
-```
-Hasil: tabel `finance.bronze.prices_raw` terisi (idempotent, aman dijalankan ulang).
 
-### Fase 2 — Transformasi dbt (jalan di laptop)
-```powershell
-pip install -r dbt/requirements.txt
 cd dbt
-dotenv -f ../.env run -- dbt debug --profiles-dir .   # tes koneksi
-dotenv -f ../.env run -- dbt run   --profiles-dir .   # bangun silver & gold
-dotenv -f ../.env run -- dbt test  --profiles-dir .   # data quality
-```
-Hasil: `finance.silver.stg_prices`, `finance.gold.dim_ticker`, `finance.gold.fct_daily_prices`
-(dengan moving average & return harian), plus 13 data quality test.
-
-### Fase 3 — Otomatis harian (GitHub Actions)
-Workflow `.github/workflows/daily_pipeline.yml` menjalankan ingest → `dbt run` → `dbt test`
-tiap hari pukul 06:00 WIB (23:00 UTC), plus bisa dijalankan manual lewat tab **Actions → Run workflow**.
-
-Butuh 3 repository secrets (Settings → Secrets and variables → Actions):
-`DATABRICKS_HOST`, `DATABRICKS_HTTP_PATH`, `DATABRICKS_TOKEN`.
-
-Langkah pertama workflow (`ingestion/start_warehouse.py`) menyalakan SQL warehouse lewat API
-Databricks dan menunggu status RUNNING, karena warehouse serverless otomatis mati saat idle.
-
-> **Known limitation (Free Edition):** workspace ditandai **INACTIVE** kalau tidak ada login
-> manusia ke UI selama beberapa waktu; panggilan API dari CI tidak dihitung sebagai aktivitas.
-> Saat itu Databricks menolak menyalakan warehouse (`denyReason: INACTIVE`) dan workflow gagal
-> dengan pesan yang menjelaskan hal ini. Perbaikan: login ke UI, Start warehouse / jalankan query,
-> lalu jalankan ulang workflow. Di workspace Databricks berbayar batasan ini tidak ada.
-
-_(Fase berikutnya diisi seiring progres.)_
-
-## Struktur
-```
-notebooks/   # notebook Databricks (ingestion)
-dbt/         # project dbt (transformasi silver & gold)
-workflows/   # definisi Databricks Job
-dashboard/   # file Power BI + screenshot
+dotenv -f ../.env run -- dbt run  --profiles-dir .
+dotenv -f ../.env run -- dbt test --profiles-dir .
 ```
 
-## Desain
-Lihat dokumen desain lengkap: `docs/finance-pipeline-design.md` (di repo induk).
+To run it on a schedule from your fork, add three repository secrets under Settings → Secrets and variables → Actions: `DATABRICKS_HOST`, `DATABRICKS_HTTP_PATH` and `DATABRICKS_TOKEN`.
+
+## Project structure
+
+```
+.github/workflows/   daily GitHub Actions pipeline
+ingestion/           warehouse start-up + yfinance -> bronze loader
+dbt/                 silver and gold models, tests, profile
+dashboard/           Power BI file and screenshots (in progress)
+```
+
+## Known limitation
+
+A Free Edition workspace gets marked INACTIVE when nobody logs in to the UI for a while, and API calls from CI don't count as activity. When that happens Databricks refuses to start the warehouse (`denyReason: INACTIVE`) and the workflow fails with a message explaining why. The fix is to log in, start the warehouse once, and re-run the workflow. Paid workspaces don't have this restriction.
